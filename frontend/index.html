@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080809" />
+    <meta name="description" content="Find internships that match your interests, skills, and goals." />
+    <title>Internship Finder — Find Your Next Opportunity</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <main class="frame">
+      <div class="site-shell">
+        <header class="topbar">
+          <a class="brand" href="#home" aria-label="Internship Finder home">
+            <span class="brand-mark" aria-hidden="true"><i></i><b></b></span>
+            <span class="brand-name">INTERNSHIP<span> FINDER</span></span>
+          </a>
+          <div class="header-actions">
+            <span class="api-status" id="api-status" role="status">Checking backend…</span>
+            <button class="menu-button" aria-label="Open menu" aria-expanded="false"><span></span><span></span></button>
+          </div>
+        </header>
+        <nav class="menu-panel" aria-hidden="true">
+          <a href="#home">Home <span>01</span></a><a href="#finder">Find internships <span>02</span></a><a href="#results-area">Results <span>03</span></a>
+        </nav>
+
+        <section class="hero" id="home">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="status-dot"></span> Your next chapter starts here</div>
+            <h1>Find an Internship<br /><span>That Moves You Forward</span></h1>
+            <p>Discover opportunities that match your skills, interests, and goals.</p>
+            <a class="explore-button" href="#finder">Find internships <span aria-hidden="true">↗</span></a>
+          </div>
+
+          <div class="universe" id="world" aria-label="An illustration of a glowing opportunity network surrounded by internship fields">
+            <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+            <div class="planet-halo"></div>
+            <div class="planet"><div class="planet-core"></div><canvas id="stars" aria-hidden="true"></canvas></div>
+            <svg class="orbits" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
+              <ellipse class="orbit orbit-back" cx="500" cy="325" rx="440" ry="100" transform="rotate(-13 500 325)" />
+              <ellipse class="orbit orbit-mid" cx="500" cy="325" rx="380" ry="83" transform="rotate(-28 500 325)" />
+              <ellipse class="orbit orbit-front" cx="500" cy="325" rx="430" ry="116" transform="rotate(35 500 325)" />
+              <path class="orbit orbit-sweep" d="M70 475 C260 500 382 236 552 254 S760 341 956 194" />
+            </svg>
+            <div class="orbit-label label-memory"><span>◉</span> Design</div>
+            <div class="orbit-label label-autonomy"><span>◈</span> Technology</div>
+            <div class="orbit-label label-abilities"><span>✣</span> Marketing</div>
+            <div class="orbit-label label-identity"><span>✥</span> Remote</div>
+            <span class="spark spark-a"></span><span class="spark spark-b"></span><span class="spark spark-c"></span>
+          </div>
+        </section>
+
+        <!-- ============================================================ finder app -->
+        <section class="finder" id="finder" aria-labelledby="finder-title">
+          <div class="finder-head">
+            <h2 id="finder-title">Tell us about you</h2>
+            <p>We search employer career pages, their ATS boards and job platforms live, then rank what we find against your skills.
+              Preferences change the ranking only; nothing is silently hidden.</p>
+          </div>
+
+          <form id="search-form" class="search-form" autocomplete="off">
+            <fieldset class="card">
+              <legend>Search mode</legend>
+              <div class="mode-options" id="mode-options">
+                <label><input type="radio" name="mode" value="hybrid" checked /> <b>Hybrid</b> <small>(recommended)</small></label>
+                <label><input type="radio" name="mode" value="broad" /> <b>Broad web search</b></label>
+                <label><input type="radio" name="mode" value="companies" /> <b>My target companies only</b></label>
+              </div>
+              <p class="hint" id="mode-help"></p>
+            </fieldset>
+
+            <fieldset class="card grid-2">
+              <legend>Profile</legend>
+              <label class="span-2">Preferred roles <small>comma separated, required</small>
+                <input name="roles" required placeholder="e.g. SDE intern, data analyst intern" /></label>
+              <label class="span-2">Skills <small>comma separated</small>
+                <textarea name="skills" rows="2" placeholder="e.g. Python, SQL, React"></textarea></label>
+              <label>Degree <input name="degree" placeholder="e.g. B.Tech" /></label>
+              <label>Graduation year <input name="grad_year" type="number" min="2020" max="2035" placeholder="e.g. 2027" /></label>
+              <label class="span-2">About you <small>optional; used once to pick out job-relevant skills, never stored</small>
+                <textarea name="about_text" rows="2"></textarea></label>
+              <label class="span-2">Resume text <small>optional; only job-relevant skills are kept</small>
+                <textarea name="resume_text" rows="3"></textarea></label>
+              <label class="span-2 file">…or load a resume (.txt) <input type="file" id="resume-file" accept=".txt,text/plain" /></label>
+            </fieldset>
+
+            <fieldset class="card" id="companies-box">
+              <legend>Target companies</legend>
+              <label>Company names or careers-page URLs, one per line
+                <textarea name="companies" rows="3"></textarea></label>
+            </fieldset>
+
+            <details class="card">
+              <summary>Preferences <small>affect ranking only, never filter</small></summary>
+              <div class="grid-2">
+                <label>Locations <input name="locations" placeholder="comma separated" /></label>
+                <label>Work mode
+                  <select name="work_mode"><option value="any">any</option><option>remote</option><option>hybrid</option><option>onsite</option></select></label>
+                <label>Min duration (months) <input name="min_duration_months" type="number" min="0" max="24" step="1" /></label>
+                <label>Min stipend (INR / month) <input name="stipend_min" type="number" min="0" step="1000" /></label>
+                <label class="span-2">Domains <input name="domains" placeholder="e.g. fintech, healthcare" /></label>
+              </div>
+            </details>
+
+            <details class="card">
+              <summary>Budget <small>TinyFish usage</small></summary>
+              <div class="grid-2">
+                <label class="check"><input type="checkbox" name="allow_agent" checked /> Allow TinyAgent (billed) for pages that need clicks</label>
+                <label>Max TinyAgent runs <output id="agent-out">3</output>
+                  <input type="range" name="max_agent_runs" min="0" max="5" value="3" /></label>
+              </div>
+            </details>
+
+            <div class="actions">
+              <button type="submit" class="primary" id="search-btn">Search</button>
+              <button type="button" id="rerun-btn" disabled title="Re-runs with your edited inputs; today's fetches come from the cache">Change prefs &amp; re-run</button>
+              <button type="button" id="rescore-btn" disabled title="Re-scores the same postings instantly, with no new fetches">Re-score only</button>
+            </div>
+          </form>
+
+          <div class="card progress" id="progress" hidden>
+            <div class="progress-top">
+              <strong id="progress-title">Searching…</strong>
+              <span id="progress-job" class="mono"></span>
+            </div>
+            <ol class="stages" id="stages"></ol>
+            <p class="budget" id="budget"></p>
+            <details open><summary>Live log</summary><ul class="log" id="log"></ul></details>
+          </div>
+
+          <div id="results-area" hidden>
+            <p class="note" id="timestamp-note"></p>
+            <div class="tabs" role="tablist">
+              <button role="tab" data-tab="results" aria-selected="true">Results <span id="count-results"></span></button>
+              <button role="tab" data-tab="coverage" aria-selected="false">Coverage</button>
+              <button role="tab" data-tab="failures" aria-selected="false">Failed sources <span id="count-failures"></span></button>
+              <button role="tab" data-tab="gap" aria-selected="false">Skill gap</button>
+              <button role="tab" data-tab="compare" aria-selected="false">Compare profiles</button>
+            </div>
+
+            <div class="tab" data-panel="results">
+              <div class="filters card" id="filters">
+                <fieldset><legend>Status</legend>
+                  <label><input type="checkbox" name="f-status" value="open" checked /> open</label>
+                  <label><input type="checkbox" name="f-status" value="unverified" checked /> unverified</label>
+                  <label><input type="checkbox" name="f-status" value="closed" /> closed</label></fieldset>
+                <fieldset><legend>Source</legend>
+                  <label><input type="checkbox" name="f-source" value="official career site" checked /> career site</label>
+                  <label><input type="checkbox" name="f-source" value="employer-linked ATS" checked /> employer ATS</label>
+                  <label><input type="checkbox" name="f-source" value="job platform" checked /> job platform</label></fieldset>
+                <fieldset><legend>Work mode</legend>
+                  <label><input type="checkbox" name="f-wm" value="remote" /> remote</label>
+                  <label><input type="checkbox" name="f-wm" value="hybrid" /> hybrid</label>
+                  <label><input type="checkbox" name="f-wm" value="onsite" /> onsite</label>
+                  <label><input type="checkbox" name="f-wm" value="not stated" /> not stated</label></fieldset>
+                <label>Min score <output id="minscore-out">40</output><input type="range" id="f-minscore" min="0" max="100" value="40" /></label>
+                <label class="check"><input type="checkbox" id="f-showlow" /> Show scores below 40</label>
+                <label>Search text <input id="f-text" type="search" /></label>
+              </div>
+              <p class="hint" id="results-summary"></p>
+              <div id="results-list"></div>
+              <div class="exports card">
+                <span>Export</span>
+                <a class="btn" id="exp-csv" download>CSV</a>
+                <a class="btn" id="exp-json" download>JSON</a>
+                <a class="btn" id="exp-ics" download>Deadlines (.ics)</a>
+              </div>
+            </div>
+
+            <div class="tab" data-panel="coverage" hidden><div id="coverage"></div></div>
+            <div class="tab" data-panel="failures" hidden><div id="failures"></div></div>
+            <div class="tab" data-panel="gap" hidden><div id="gap"></div></div>
+            <div class="tab" data-panel="compare" hidden>
+              <div class="card">
+                <p class="hint">Re-scores the <b>same</b> postings for a second profile, without new fetches, so any ranking difference comes from the profile alone. Profile A is the form above.</p>
+                <div class="grid-2">
+                  <label>Roles B <input id="cmp-roles" placeholder="comma separated" /></label>
+                  <label>Skills B <input id="cmp-skills" placeholder="comma separated" /></label>
+                  <label>Grad year B <input id="cmp-grad" type="number" min="2020" max="2035" /></label>
+                </div>
+                <div class="actions"><button type="button" id="cmp-btn">Compare</button></div>
+                <div id="compare"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="join" id="join"><span class="join-line"></span><p>Find the experience that gets you started.</p><a href="#finder">Start searching <span aria-hidden="true">↗</span></a></section>
+        <footer><span>© 2026 Internship Finder</span><span>Make your next move <i></i></span></footer>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

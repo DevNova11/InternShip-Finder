@@ -2,33 +2,67 @@
 
 Finds internship postings that match a student's profile. It uses TinyFish for web search, page fetching and browser agents. Each result is followed back to the employer's own careers page or ATS where possible, ranked against the profile, and re-checked before it is shown. Every field comes from a page the tool actually read. When a page does not state a value, the field says `not stated`.
 
-Stack: Python 3.11, FastAPI backend (`src/api.py`), Streamlit UI (`app.py`), optional Gemini for parsing, matching and rationales.
+Stack: Python 3.11 + FastAPI backend (`backend/`), Vite + vanilla JS frontend (`frontend/`), optional Gemini for parsing, matching and rationales.
+
+```
+backend/    Python pipeline (src/), FastAPI app (src/api.py), CLI, tests, fixture recorder
+frontend/   Vite app: landing page + finder UI (index.html, src/main.js, src/api.js)
+.env        one file for both apps (git-ignored); copy .env.example
+dev.sh / dev.ps1   start both apps
+```
 
 ## Setup
 
+Requires Python 3.11 and Node 18+.
+
 ```bash
-py -3.11 -m venv .venv
-.venv/Scripts/activate            # Windows; use source .venv/bin/activate elsewhere
-pip install -r requirements.txt
+py -3.11 -m venv .venv                    # python3.11 -m venv .venv elsewhere
+.venv/Scripts/python -m pip install -r backend/requirements.txt   # .venv/bin/python elsewhere
+cd frontend && npm install && cd ..
+cp .env.example .env                      # then fill in the keys
 ```
 
-Create `.env` in the project root. It is listed in `.gitignore`.
+`.env` (repo root, git-ignored):
 
 ```
 TINYFISH_API_KEY=...
-GEMINI_API_KEY=...        # optional; without it the regex/alias-map fallbacks are used
+GEMINI_API_KEY=...                        # optional; without it the regex/alias-map fallbacks are used
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+VITE_API_URL=http://localhost:8000        # where the frontend finds the API
 ```
 
-Optional overrides (defaults in `src/config.py`): `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `GEMINI_EMBED_MODEL`, `TASK_TIMEOUT_S` (60), `MAX_CONCURRENCY` (2), `MAX_RETRIES` (2), `VERIFY_TOP_N` (20), `MAX_LLM_POSTINGS` (60), `FX_USD` etc. for currency rates, and `API_URL` for the UI.
+Vite reads this same file (`envDir: '..'`) but only exposes `VITE_*` variables to the browser, so the API keys stay on the server.
 
-Run:
+Optional backend overrides (defaults in `backend/src/config.py`): `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `GEMINI_EMBED_MODEL`, `TASK_TIMEOUT_S` (60), `MAX_CONCURRENCY` (2), `MAX_RETRIES` (2), `VERIFY_TOP_N` (20), `MAX_LLM_POSTINGS` (60), `FX_USD` etc. for currency rates.
+
+## Run
 
 ```bash
-uvicorn src.api:app --port 8000        # backend
-streamlit run app.py                   # UI at http://localhost:8501
+./dev.sh                    # Git Bash / macOS / Linux: backend + frontend, Ctrl+C stops both
+./dev.ps1                   # PowerShell: backend in a new window, frontend here
 ```
 
-CLI, with no UI:
+Or by hand, in two terminals:
+
+```bash
+cd backend  && ../.venv/Scripts/python -m uvicorn src.api:app --port 8000
+cd frontend && npm run dev                       # http://localhost:5173
+```
+
+### API
+
+| Method | Path | |
+|---|---|---|
+| POST | `/search` | Body: `{profile, mode, companies, prefs, about_text?, resume_text?, allow_agent, max_agent_runs, session_id?}`. Starts a job and streams Server-Sent Events: `job` (with `job_id`), `progress`, `source_error`, `budget`, `partial`, `result`, `fatal`, and finally `end`. The job keeps running if the client disconnects. |
+| GET | `/jobs/{job_id}/events?after=N` | Re-attach to a running job's event stream. |
+| GET | `/results/{job_id}` | Status (`running` / `done` / `failed`), progress log, failed sources, budget, and rows (partial while running). Finished jobs are also served from disk after a restart. |
+| GET | `/export/{job_id}?format=csv\|json\|ics` | Download the exports. |
+| POST | `/rescore` | Re-rank a finished job for another profile or prefs, without any TinyFish call. |
+| GET | `/modes`, `/health` | Mode explanations; backend and Gemini status. |
+
+If the SSE stream drops, the frontend falls back to polling `/results/{job_id}` every 2 s.
+
+CLI, with no UI (from `backend/`):
 
 ```bash
 python -m src.cli --roles "software engineer" --skills "python, sql, react" \
@@ -38,7 +72,7 @@ python -m src.cli --roles "software engineer" --skills "python, sql, react" \
 
 Other flags: `--resume FILE`, `--min-duration`, `--domains`, `--no-agent`, `--max-agent-runs`, `--session`.
 
-Tests (offline, replaying recorded fixtures):
+Tests (from `backend/`, offline, replaying recorded fixtures; the API tests use a stub pipeline):
 
 ```bash
 python -m pytest -q
@@ -57,6 +91,8 @@ python tools/record_fixtures.py <session_id>   # refresh fixtures from a real ru
 
 ## Architecture (7 stages)
 
+Module paths are relative to `backend/`.
+
 All TinyFish traffic goes through `src/client.py`. It caches every response to disk, limits concurrency with a semaphore of 2, sets a 60 s timeout per task, and retries only 5xx errors, timeouts and network errors, at most 2 times.
 
 | # | Stage | Module | What it does |
@@ -70,7 +106,7 @@ All TinyFish traffic goes through `src/client.py`. It caches every response to d
 | 6 | Verify | `src/verify.py` | Re-fetches the top 20 without the cache. **Open** = HTTP 200, an apply control, and no closed phrases. **Closed** = closed phrases, a 404, a redirect to the job list, or a past deadline. **Unverified** = blocked, timed out, or outside the top 20. Confidence = 0.4·authority + 0.3·verified + 0.2·completeness + 0.1·freshness. |
 | 7 | Export | `src/export.py` | Writes `exports/<session>/internships.json` (results plus run metadata), `internships.csv` (the exact output columns) and `deadlines.ics` (only for postings with an ISO deadline). |
 
-Progress is streamed as NDJSON from `POST /search` and shown live in the UI. Partial results appear after normalize and after rank. Failed sources (blocked, captcha, login, timeout, not found, parse error, HTTP error) are collected and the run continues.
+Progress is streamed as Server-Sent Events from `POST /search` and shown live in the UI (stage tracker, log, budget line). Partial results appear after normalize and after rank. Failed sources (blocked, captcha, login, timeout, not found, parse error, HTTP error) are collected and the run continues.
 
 ### Output fields
 
@@ -78,13 +114,15 @@ Progress is streamed as NDJSON from `POST /search` and shown live in the UI. Par
 
 `role_title` and `eligibility` are kept exactly as posted. `source_type` is one of `official career site`, `employer-linked ATS` or `job platform`.
 
-### UI (`app.py`)
+### UI (`frontend/`)
 
-- **Results tab**: filters, a "Your companies" section, per-row provenance and retrieval time, "why this appears", a "Why not higher?" breakdown, all source links, and a Track selector (saved / applied / interview).
-- **Other tabs**: Coverage by source category, Failed/blocked sources with reasons, Skill gap (the top 5 missing skills across the top 10, each with a free-course search link), Compare profiles A vs B, Tracker.
-- **Buttons**: "Change prefs & re-run" reuses the session, so cached pages are not paid for again. "Re-score only" re-ranks the saved postings without any TinyFish call.
-- **Downloads**: CSV, JSON and `.ics`.
-- A banner reminds users to confirm each posting on the official page before applying.
+- **Form**: search mode with its trade-off explained, profile, optional free text and resume (.txt), target companies, preferences, and a TinyAgent budget.
+- **Live progress**: a 7-stage tracker, a running log including each failed source, and TinyFish usage so far. Partial results appear after normalize and after rank.
+- **Results tab**: filters (status, source type, work mode, min score, text), a "Your companies" section, and one card per internship with score and label, status and confidence, location / work mode / duration / stipend / deadline / eligibility as posted, matched and missing skills, source type, retrieval time, the apply link and the source page. "Why this appears · why not higher" shows how it was found, the classifier reason, the score breakdown and all source links.
+- **Other tabs**: Coverage by source category and status (plus dropped non-internships with reasons), Failed sources with reasons, Skill gap with a free-course link per skill, and Compare profiles A vs B.
+- **Buttons**: "Change prefs & re-run" reuses the job id, so today's cached pages are not paid for again. "Re-score only" re-ranks the saved postings without any TinyFish call.
+- **Exports**: CSV, JSON and `.ics`.
+- A note reminds users that results are time-stamped and must be confirmed on the official page before applying.
 
 ## TinyFish cost strategy
 
@@ -105,6 +143,6 @@ Example from a real hybrid run (two target companies, no Gemini key): 8 searches
 - **Platform detection** is a set of domain rules plus company-name matching, not a full list of job boards.
 - **Currency**: conversion uses an approximate static FX table, overridable with `FX_<CUR>` environment variables.
 - **Cache granularity**: the cache is keyed by day, so a posting that changes during the day is not seen until verification re-fetches it, and verification covers the top 20 only.
-- **Tracker** state is stored in a local file (`data/tracker.json`) on the backend. It is not per-user.
+- **Tracker**: the backend keeps `GET/POST /tracker` (a local `backend/data/tracker.json`, not per-user), but the current frontend has no tracker view.
 - **Not implemented**: the TinyMonitor alert stretch goal.
 - **Tests**: they cover the classifier, normalize/dedupe, scoring, verification and extraction helpers, replaying recorded TinyFish responses from `tests/fixtures/`. They do not exercise the live APIs.

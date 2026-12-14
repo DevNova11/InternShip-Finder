@@ -6,8 +6,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
+ROOT = Path(__file__).resolve().parent.parent  # backend/
+REPO_ROOT = ROOT.parent
+load_dotenv(REPO_ROOT / ".env")  # the one .env lives at the repo root
+load_dotenv(ROOT / ".env")  # optional backend-only override; never overrides values already set
 
 SEARCH_URL = "https://api.search.tinyfish.ai"
 FETCH_URL = "https://api.fetch.tinyfish.ai"
@@ -19,6 +21,9 @@ MAX_RETRIES = int(os.getenv("MAX_RETRIES", "2"))
 
 CACHE_DIR = ROOT / "cache"
 EXPORT_DIR = ROOT / "exports"
+
+# Origins allowed to call the API from a browser (comma separated). Default: the Vite dev server.
+CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
 
 
 def api_key() -> str:
