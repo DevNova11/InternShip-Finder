@@ -4,8 +4,13 @@ export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000')
 async function asJson(res) {
   if (!res.ok) {
     let detail = '';
-    try { detail = JSON.stringify((await res.json()).detail ?? ''); } catch { /* not JSON */ }
-    throw new Error(`HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+    try {
+      const d = (await res.json()).detail;
+      detail = Array.isArray(d) ? d.map((x) => String(x.msg || '').replace(/^Value error, /, '')).join('; ') : String(d ?? '');
+    } catch { /* not JSON */ }
+    const err = new Error(detail || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
