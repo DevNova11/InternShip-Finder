@@ -17,7 +17,7 @@ from .discovery import discover
 from .export import export, to_result
 from .extraction import Extractor
 from .llm import LLM
-from .models import Posting
+from .models import MODE_OUT, Posting, domain_of
 from .normalize import normalize_all
 from .profile import Preferences, SearchRequest, StudentProfile, build_profile
 from .rank import rank
@@ -37,7 +37,9 @@ def extras(p: Posting) -> dict:
         "extraction_method": p.extraction_method, "match_method": p.match_method, "status_detail": p.status_detail,
         "stipend_inr_month": p.stipend_inr_month, "duration_months": p.duration_months, "locations": p.locations,
         "posted_iso": p.posted_iso, "snippets": p.snippets, "grounding_misses": p.grounding_misses,
-        "skills_nice": p.skills_nice,
+        "skills_nice": p.skills_nice, "responsibilities": p.responsibilities,
+        "source_domain": domain_of(p.source_url),
+        "source_domains": list(dict.fromkeys(domain_of(u) for u in [p.source_url] + p.all_source_urls)),
     }
 
 
@@ -123,7 +125,7 @@ async def _run(req: SearchRequest, emit) -> dict:
 
         gaps = await skill_gap(client, ranked, emit_tracked)
         meta = {
-            "session_id": session_id, "search_mode": req.mode, "generated_at": datetime.now(timezone.utc).isoformat(),
+            "session_id": session_id, "search_mode": MODE_OUT[req.mode], "generated_at": datetime.now(timezone.utc).isoformat(),
             "llm": llm.label, "ranking": rank_info["method"], "profile": req.profile.model_dump(),
             "prefs": req.prefs.model_dump(), "companies": req.companies, "budget": {**client.stats, "llm_calls": llm.calls},
             "coverage": coverage(ranked, errors), "source_errors": errors, "dropped": ex.dropped,

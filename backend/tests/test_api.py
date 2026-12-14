@@ -16,6 +16,7 @@ from src import api, config
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "EXPORT_DIR", tmp_path)
+    monkeypatch.setattr(config, "CACHE_DIR", tmp_path / "cache")  # pruning must never touch the real cache
 
     async def fake_run_search(req):
         sid = req.session_id

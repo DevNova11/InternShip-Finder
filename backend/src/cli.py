@@ -9,6 +9,8 @@ import argparse
 import asyncio
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from .pipeline import run_search
 from .profile import Preferences, SearchRequest, StudentProfile
 
@@ -25,19 +27,30 @@ async def main() -> None:
     ap.add_argument("--stipend-min", type=int)
     ap.add_argument("--min-duration", type=float)
     ap.add_argument("--domains", default="")
-    ap.add_argument("--mode", choices=["broad", "companies", "hybrid"], default="hybrid")
+    ap.add_argument("--mode", choices=["broad", "discover", "companies", "target-company", "hybrid"], default="hybrid")
     ap.add_argument("--companies", default="")
     ap.add_argument("--no-agent", action="store_true")
     ap.add_argument("--max-agent-runs", type=int, default=5)
     ap.add_argument("--session")
     a = ap.parse_args()
-    req = SearchRequest(
+    try:
+        req = _request(a)
+    except ValidationError as e:
+        ap.error("; ".join(err["msg"] for err in e.errors()))
+    await _stream(req)
+
+
+def _request(a) -> SearchRequest:
+    return SearchRequest(
         profile=StudentProfile(skills=a.skills, roles=a.roles, degree=a.degree, grad_year=a.grad_year),
         prefs=Preferences(locations=a.locations, work_mode=a.work_mode, stipend_min=a.stipend_min,
                           min_duration_months=a.min_duration, domains=a.domains),
         mode=a.mode, companies=a.companies, allow_agent=not a.no_agent, max_agent_runs=a.max_agent_runs,
         session_id=a.session,
         resume_text=Path(a.resume).read_text(encoding="utf-8", errors="ignore") if a.resume else None)
+
+
+async def _stream(req: SearchRequest):
     async for ev in run_search(req):
         t = ev["type"]
         if t == "progress":

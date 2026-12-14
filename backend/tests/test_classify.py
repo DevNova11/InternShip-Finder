@@ -8,6 +8,7 @@ from src.extraction import page_to_posting
 @pytest.mark.parametrize("title", [
     "Software Engineering Intern", "Graduate Engineer Trainee", "Summer Analyst 2027", "Apprentice - Data",
     "Co-op, Firmware", "Working Student Backend", "Industrial Training - Mechanical", "Summer 2027 - Software Engineering",
+    "Data Science Internship", "Trainee - Finance Operations",
 ])
 def test_title_variants_kept(title):
     v = classify(title, "")

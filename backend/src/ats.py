@@ -160,7 +160,8 @@ async def _lever(client, ref, company_hint) -> list[Posting]:
         sal = j.get("salaryRange") or {}
         stipend = None
         if sal.get("min") or sal.get("max"):
-            stipend = f"{sal.get('currency', '')} {sal.get('min', '')}-{sal.get('max', '')} per {sal.get('interval', '')}".strip()
+            per = re.sub(r"^per-|-(salary|wage)$", "", str(sal.get("interval") or "")).replace("-", " ")
+            stipend = f"{sal.get('currency', '')} {sal.get('min', '')}-{sal.get('max', '')}{' per ' + per if per else ''}".strip()
         lists = "\n".join(f"{l.get('text', '')}\n{strip_html(l.get('content')) or ''}" for l in j.get("lists") or [])
         desc = "\n".join(x for x in [j.get("descriptionPlain"), lists, j.get("additionalPlain")] if x)
         out.append(_p(

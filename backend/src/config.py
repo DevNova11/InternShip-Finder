@@ -21,6 +21,8 @@ MAX_RETRIES = int(os.getenv("MAX_RETRIES", "2"))
 
 CACHE_DIR = ROOT / "cache"
 EXPORT_DIR = ROOT / "exports"
+# Run data (fetched pages, exports with the job-relevant profile) is deleted after this many days.
+RETAIN_DAYS = float(os.getenv("RETAIN_DAYS", "1"))
 
 # Origins allowed to call the API from a browser (comma separated). Default: the Vite dev server.
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]

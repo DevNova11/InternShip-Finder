@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config
-from .models import NOT_STATED, MatchRationale, Posting, Result
+from .models import MODE_OUT, NOT_STATED, WORK_MODE_OUT, MatchRationale, Posting, Result
 
 RESULT_FIELDS = list(Result.model_fields)
 
@@ -19,30 +19,34 @@ def _ns(v) -> str:
     return v if isinstance(v, str) and v.strip() else NOT_STATED
 
 
+def _http(u: str | None) -> bool:
+    return isinstance(u, str) and u.startswith(("http://", "https://"))
+
+
 def to_result(p: Posting, search_mode: str) -> Result:
-    urls = list(dict.fromkeys([p.source_url] + p.all_source_urls))
+    urls = [u for u in dict.fromkeys([p.source_url] + p.all_source_urls) if _http(u)]
     return Result(
-        search_mode=search_mode,
+        search_mode=MODE_OUT.get(search_mode, search_mode),
         company=_ns(p.company),
         role_title=p.role_title,
         source_type=p.source_type,
         source_url=p.source_url,
         location=_ns(p.location),
-        work_mode=_ns(p.work_mode),
+        work_mode=WORK_MODE_OUT.get((p.work_mode or "").lower(), NOT_STATED),
         duration=_ns(p.duration),
         stipend=_ns(p.stipend),
         eligibility=_ns(p.eligibility),
         skills_required=p.skills_required,
         deadline=p.deadline if p.deadline else NOT_STATED,
-        apply_url=p.apply_url,
+        apply_url=p.apply_url if _http(p.apply_url) else p.source_url,
         preferred_source=p.source_url,  # merge() keeps the most authoritative source as the base record
         all_source_urls=urls,
         retrieved_at=p.retrieved_at,
-        match_score=p.match_score or 0,
+        match_score=max(0, min(100, int(p.match_score or 0))),
         match_rationale=MatchRationale(matched_skills=p.matched_skills, missing_skills=p.missing_skills,
                                        explanation=p.explanation or ""),
         status=p.status if p.status in ("open", "closed", "unverified") else "unverified",
-        confidence=p.confidence if p.confidence is not None else 0.0,
+        confidence=max(0.0, min(1.0, p.confidence if p.confidence is not None else 0.0)),
     )
 
 
@@ -84,3 +88,29 @@ def export(postings: list[Posting], search_mode: str, session_id: str, meta: dic
     # internal: full working records, so preferences / a second profile can be re-scored without refetching
     paths["postings"].write_text(json.dumps([p.model_dump() for p in postings], ensure_ascii=False), encoding="utf-8")
     return {k: str(v) for k, v in paths.items()}
+
+
+def validate_export(out_dir: Path) -> list[str]:
+    """Check an export folder against the output schema. Returns a list of problems (empty = valid).
+    JSON rows are validated with the Result model; the CSV must have exactly RESULT_FIELDS as its header."""
+    problems: list[str] = []
+    data = json.loads((out_dir / "internships.json").read_text(encoding="utf-8"))
+    for i, row in enumerate(data.get("results", [])):
+        if list(row) != RESULT_FIELDS:
+            problems.append(f"json row {i}: fields {list(row)} != schema")
+        try:
+            Result.model_validate(row)
+        except Exception as e:  # pydantic.ValidationError
+            problems.append(f"json row {i}: {e}")
+    with (out_dir / "internships.csv").open(encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames != RESULT_FIELDS:
+            problems.append(f"csv header {reader.fieldnames} != schema")
+        n = 0
+        for n, row in enumerate(reader, 1):
+            empty = [k for k in RESULT_FIELDS if not (row.get(k) or "").strip()]
+            if empty:
+                problems.append(f"csv row {n}: empty {empty}")
+    if n != len(data.get("results", [])):
+        problems.append(f"csv has {n} rows, json has {len(data.get('results', []))}")
+    return problems

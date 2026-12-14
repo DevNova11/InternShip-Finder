@@ -15,6 +15,9 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
+import time
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -27,7 +30,28 @@ from . import config
 from .pipeline import new_session_id, rescore, run_search
 from .profile import MODES, Preferences, SearchRequest, StudentProfile
 
-app = FastAPI(title="Internship Finder")
+def prune_old_runs(now: float | None = None) -> list[str]:
+    """Delete cache/<day> and exports/<job> folders older than RETAIN_DAYS. Only direct children of those two
+    folders are touched. Returns the names removed."""
+    cutoff = (now or time.time()) - config.RETAIN_DAYS * 86400
+    removed = []
+    for base in (config.CACHE_DIR, config.EXPORT_DIR):
+        if not base.is_dir():
+            continue
+        for child in base.iterdir():
+            if child.is_dir() and child.stat().st_mtime < cutoff and child.name not in JOBS:
+                shutil.rmtree(child, ignore_errors=True)
+                removed.append(f"{base.name}/{child.name}")
+    return removed
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    prune_old_runs()
+    yield
+
+
+app = FastAPI(title="Internship Finder", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["GET", "POST"],
                    allow_headers=["Content-Type"])
 
@@ -123,6 +147,7 @@ async def search(req: SearchRequest):
         raise HTTPException(409, "a search with this id is already running")
     job = JOBS[job_id] = Job(job_id)
     _evict()
+    prune_old_runs()
     await job.add({"type": "job", "job_id": job_id})
     job.task = asyncio.create_task(_drive(job, req))
     return StreamingResponse(_tail(job), media_type="text/event-stream", headers=SSE_HEADERS)

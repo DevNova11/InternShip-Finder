@@ -57,13 +57,15 @@ FOLLOW_TOTAL = 25
 AGENT_LIST_GOAL = (
     "This page lists jobs. Filter or scan it for INTERNSHIP-type roles (intern, trainee, apprentice, co-op, "
     "summer analyst, graduate engineer trainee). If there is a search box or filter, use it with 'intern'. "
-    "If there is a 'next page' or 'load more' control, use it at most 2 times. If a login wall or CAPTCHA "
+    "If there is a 'next page' or 'load more' control, use it at most 2 times. Never click Apply, never submit "
+    "any form or application, never create an account. If a login wall or CAPTCHA "
     'appears, stop immediately and respond {"blocked": "login"} or {"blocked": "captcha"}; never try to get past '
     'it. Otherwise respond with JSON only: {"listings": [{"role_title": exact title, "location": text or null, '
     '"url": absolute URL of that listing}]}'
 )
 AGENT_DETAIL_GOAL = (
-    "Read the job posting on this page. If a login wall or CAPTCHA appears, stop immediately and respond "
+    "Read the job posting on this page. Never click Apply, never submit any form or application. "
+    "If a login wall or CAPTCHA appears, stop immediately and respond "
     '{"blocked": "login"} or {"blocked": "captcha"}; never try to get past it. Otherwise respond with JSON '
     'only: {"title": page heading, "text": the full visible text of the job posting, verbatim}'
 )
@@ -84,6 +86,7 @@ FIELD_SCHEMA = """{
  "deadline": F, "rolling_deadline": F (value true if applications are reviewed on a rolling basis),
  "posted_date": F,
  "skills": [{"name": str, "required": bool (false if 'nice to have'/'preferred'/'bonus'), "snippet": str}],
+ "responsibilities": [str] (up to 8 lines copied EXACTLY from the page describing what the person will do),
  "employment_type": F, "years_experience_required": F (value int),
  "employer_url": one URL from LINKS that is this same job on the employer's own careers site or ATS, or null,
  "blocked": "login"|"captcha"|null
@@ -169,12 +172,22 @@ def _clean_company(c: str | None) -> str | None:
     return c.strip() or None
 
 
+def clean_title(t: str | None) -> str:
+    """Drop markdown / bullet residue and a leading 'Title:' label; the wording itself is kept as posted."""
+    t = re.sub(r"^[\s*#>\-\u2022]+", "", t or "")
+    t = re.sub(r"^(?:job\s+|role\s+|position\s+)?title\s*:\s*", "", t, flags=re.I)
+    return t.replace("**", "").strip()
+
+
 def _split_title(title: str) -> tuple[str, str | None]:
     t = " ".join((title or "").split())
     m = re.match(r"^(?P<role>.+?) at (?P<company>.+?)(?: [—–-] .+)?(?: \| .+)?$", t)
     if m:
         return m.group("role").strip(), _clean_company(m.group("company"))
     m = re.match(r"^(?P<company>.+?) (?:Internship|is hiring)\b.*?:\s*(?P<role>.+)$", t)
+    if m:
+        return m.group("role").strip(), m.group("company").strip()
+    m = re.match(r"^(?P<company>[^|:]{2,60}?) is hiring (?:for )?(?:an? )?(?P<role>.+?)(?: \| .+)?$", t, re.I)
     if m:
         return m.group("role").strip(), m.group("company").strip()
     return re.split(r"\s+[|•]\s+|\s+[–—]\s+", t)[0].strip(), None
@@ -192,11 +205,14 @@ def page_to_posting(page: dict, via: str, retrieved_at: str | None, company_hint
     h = re.search(r"^#{1,3}\s+(.+)$", main, re.M)
     if h and (not role or (is_intern_title(h.group(1)) and not is_intern_title(role))):
         role = h.group(1).strip()
+    role = clean_title(role)
     if not role or not (is_intern_title(role) or is_intern_title(title) or SELF_RE.search(main) or INTERN_ANY.search(main[:3000])):
         return None
-    st = source_type_of(url)
+    st = source_type_of(url, company or company_hint)
     if not company and st == "official career site":
         company = company_hint or og.get("site_name")
+    if st == "official career site" and not company:
+        st = "job platform"  # cannot tie this domain to an employer: treat it as a third-party page
     p = Posting(company=company or company_hint, role_title=role, apply_url=url, source_url=url, source_type=st,
                 all_source_urls=[url], description=main[:12000], discovered_via=[via],
                 extraction_method="heuristic", from_target=from_target)
@@ -264,6 +280,42 @@ def _valid_label_value(label: str, value: str) -> bool:
     return len(value) <= 200
 
 
+RESP_HEAD_RE = re.compile(
+    r"^(?:#+\s*|\*\*\s*)?(?:key\s+|your\s+|main\s+|primary\s+)?(responsibilities|duties|what (?:you(?:'|’)ll|you will) "
+    r"(?:do|be doing|work on)|about the role|the role|role (?:overview|description)|day[- ]to[- ]day|"
+    r"in this role,? you will|as an? intern,? you will)\b", re.I)
+BULLET_RE = re.compile(r"^\s*(?:[-*•·▪●]|\d+[.)])\s+(.+)$")
+HEADING_RE = re.compile(r"^(#+\s|\*\*[^*]{2,80}\*\*:?$|[A-Z][^.!?]{2,60}:$)")
+
+
+def extract_responsibilities(text: str | None, limit: int = 8) -> list[str]:
+    """Bullet lines (verbatim, marker stripped) under a responsibilities-type heading. Nothing is paraphrased."""
+    out: list[str] = []
+    in_section = False
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        plain = line.replace("**", "").strip()
+        if RESP_HEAD_RE.match(line) or RESP_HEAD_RE.match(plain):
+            if out:
+                break
+            in_section = True
+            continue
+        if not in_section:
+            continue
+        m = BULLET_RE.match(line)
+        if m:
+            item = m.group(1).replace("**", "").strip()
+            if 8 <= len(item) <= 400:
+                out.append(item)
+            if len(out) >= limit:
+                break
+        elif HEADING_RE.match(line) or (out and len(line) < 80):
+            break  # next section
+    return out
+
+
 def heuristic_fields(p: Posting) -> dict:
     """Regex extraction; every value is copied from the page text."""
     text = p.description or ""
@@ -302,6 +354,7 @@ def heuristic_fields(p: Posting) -> dict:
         "rolling_deadline": bool(ROLLING_RE.search(text)),
         "posted_date": first("posted", "posted on", "added", "date posted") or (ago.group(1) if ago else None),
         "skills_required": sorted(req), "skills_nice": sorted(nice - req),
+        "responsibilities": extract_responsibilities(text),
         "company": first("company"),
         "employment_type": first("employment type"),
     }
@@ -684,6 +737,9 @@ class Extractor:
             if isinstance(s, dict) and s.get("name") and (grounded(s.get("snippet"), text) or grounded(s["name"], text)):
                 (req if s.get("required", True) else nice).append(canonical_skill(s["name"]))
         clean["skills_required"], clean["skills_nice"] = req, [n for n in nice if n not in req]
+        clean["responsibilities"] = [r.strip() for r in out.get("responsibilities") or []
+                                     if isinstance(r, str) and r.strip() and grounded(r, text)][:8] \
+            or extract_responsibilities(text)
         ep = out.get("eligibility_parsed") or {}
         elig_text = clean.get("eligibility") or ""
         clean["eligibility_parsed"] = {
@@ -702,7 +758,7 @@ class Extractor:
 
     def _apply(self, p: Posting, f: dict, method: str):
         if f.get("role_title") and method == "llm" and p.extraction_method != "ats_feed":
-            p.role_title = f["role_title"]
+            p.role_title = clean_title(f["role_title"]) or p.role_title
         for k in ("company", "location", "work_mode", "duration", "stipend", "eligibility", "deadline", "posted_date"):
             if f.get(k) and not getattr(p, k):
                 setattr(p, k, f[k])
@@ -710,6 +766,8 @@ class Extractor:
             p.deadline = "rolling"
         p.skills_required = list(dict.fromkeys(p.skills_required + (f.get("skills_required") or [])))
         p.skills_nice = list(dict.fromkeys(p.skills_nice + [s for s in f.get("skills_nice") or [] if s not in p.skills_required]))
+        if f.get("responsibilities") and not p.responsibilities:
+            p.responsibilities = list(f["responsibilities"])
         ep = f.get("eligibility_parsed") or {}
         p.batch_years = ep.get("batch_years") or p.batch_years
         p.degrees = ep.get("degrees") or p.degrees

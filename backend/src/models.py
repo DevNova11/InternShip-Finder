@@ -10,9 +10,15 @@ from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 NOT_STATED = "not stated"
+# Exported enums (hackathon output schema). Internal request modes are broad|companies|hybrid.
+SearchModeOut = Literal["discover", "target-company", "hybrid"]
+WorkModeOut = Literal["on-site", "hybrid", "remote", "not stated"]  # "not stated" when the page doesn't say
+MODE_OUT = {"broad": "discover", "companies": "target-company", "hybrid": "hybrid"}
+WORK_MODE_OUT = {"onsite": "on-site", "on-site": "on-site", "hybrid": "hybrid", "remote": "remote"}
+ISO_DEADLINE = r"^(\d{4}-\d{2}-\d{2}|rolling|not stated)$"
 SourceType = Literal["official career site", "employer-linked ATS", "job platform"]
 
 ATS_HOST_RE = re.compile(
@@ -83,6 +89,7 @@ class Posting(BaseModel):
     stipend: str | None = None
     eligibility: str | None = None
     skills_required: list[str] = Field(default_factory=list)
+    responsibilities: list[str] = Field(default_factory=list)  # verbatim lines from the page
     deadline: str | None = None          # raw text; normalize.py makes it ISO | rolling | not stated
     posted_date: str | None = None
     apply_url: str
@@ -144,23 +151,26 @@ class MatchRationale(BaseModel):
 
 
 class Result(BaseModel):
-    search_mode: str
-    company: str
-    role_title: str
+    """The exact output schema. Every exported row is validated against this model."""
+    model_config = ConfigDict(extra="forbid")
+
+    search_mode: SearchModeOut
+    company: str = Field(min_length=1)
+    role_title: str = Field(min_length=1)
     source_type: SourceType
-    source_url: str
-    location: str
-    work_mode: str
-    duration: str
-    stipend: str
-    eligibility: str
+    source_url: str = Field(pattern=r"^https?://")
+    location: str = Field(min_length=1)
+    work_mode: WorkModeOut
+    duration: str = Field(min_length=1)
+    stipend: str = Field(min_length=1)
+    eligibility: str = Field(min_length=1)
     skills_required: list[str]
-    deadline: str
-    apply_url: str
-    preferred_source: str
-    all_source_urls: list[str]
-    retrieved_at: str
-    match_score: int
+    deadline: str = Field(pattern=ISO_DEADLINE)
+    apply_url: str = Field(pattern=r"^https?://")
+    preferred_source: str = Field(pattern=r"^https?://")
+    all_source_urls: list[str] = Field(min_length=1)
+    retrieved_at: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}T")
+    match_score: int = Field(ge=0, le=100)
     match_rationale: MatchRationale
     status: Literal["open", "closed", "unverified"]
-    confidence: float  # 0.4 authority + 0.3 verified + 0.2 field completeness + 0.1 freshness
+    confidence: float = Field(ge=0, le=1)  # 0.4 authority + 0.3 verified + 0.2 field completeness + 0.1 freshness

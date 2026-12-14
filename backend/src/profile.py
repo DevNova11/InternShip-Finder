@@ -13,7 +13,9 @@ import re
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .skills import SOFT_SKILLS, canonical_skill, expand_roles, skill_levels, skills_in_text
 
@@ -73,6 +75,10 @@ class StudentProfile(BaseModel):
         return self.skill_levels.get(canonical_skill(skill), 1)
 
 
+MODE_ALIASES = {"discover": "broad", "target-company": "companies", "target-companies": "companies"}
+_URLISH = re.compile(r"^(https?://|www\.)|^[\w-]+(\.[\w-]+)+(/\S*)?$", re.I)
+
+
 class SearchRequest(BaseModel):
     profile: StudentProfile
     prefs: Preferences = Field(default_factory=Preferences)
@@ -85,10 +91,44 @@ class SearchRequest(BaseModel):
     max_agent_runs: int = Field(default=5, ge=0, le=5)
     session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
 
+    @field_validator("mode", mode="before")
+    @classmethod
+    def _mode_alias(cls, v):
+        """Accept the spec's names too: discover -> broad, target-company -> companies."""
+        return MODE_ALIASES.get(str(v).strip().lower(), v) if isinstance(v, str) else v
+
     @field_validator("companies", mode="before")
     @classmethod
     def _split(cls, v):
         return clean_list(v)
+
+    @field_validator("companies")
+    @classmethod
+    def _validate_companies(cls, v: list[str]) -> list[str]:
+        """Each entry is a company name or a careers URL. URLs are normalised to https and must have a real host."""
+        out, bad = [], []
+        for entry in v:
+            if _URLISH.match(entry):
+                url = entry if re.match(r"^https?://", entry, re.I) else "https://" + entry
+                u = urlparse(url)
+                if u.scheme not in ("http", "https") or "." not in u.netloc or " " in url:
+                    bad.append(entry)
+                    continue
+                out.append(url)
+            elif re.search(r"[A-Za-z]", entry) and len(entry) <= 120:
+                out.append(entry)
+            else:
+                bad.append(entry)
+        if bad:
+            raise ValueError(f"not a company name or careers URL: {', '.join(bad)}")
+        return out
+
+    @model_validator(mode="after")
+    def _companies_required(self):
+        if self.mode in ("companies", "hybrid") and not self.companies:
+            raise ValueError("target companies are required for the 'target-company' and 'hybrid' modes: add at least "
+                             "one company name or careers URL, or choose 'discover'")
+        return self
 
 
 PROFILE_SYSTEM = (
