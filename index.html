@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080809" />
+    <meta name="description" content="Find internships that match your interests, skills, and goals." />
+    <title>Internship Finder — Find Your Next Opportunity</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="frame">
+      <div class="site-shell">
+        <header class="topbar">
+          <a class="brand" href="#home" aria-label="Internship Finder home">
+            <span class="brand-mark" aria-hidden="true"><i></i><b></b></span>
+            <span class="brand-name">INTERNSHIP<span> FINDER</span></span>
+          </a>
+          <div class="header-actions">
+            <a class="login-button" href="#join">Sign in <span aria-hidden="true">↗</span></a>
+            <button class="menu-button" aria-label="Open menu" aria-expanded="false"><span></span><span></span></button>
+          </div>
+        </header>
+        <nav class="menu-panel" aria-hidden="true">
+          <a href="#home">Home <span>01</span></a><a href="#world">Explore roles <span>02</span></a><a href="#join">Get started <span>03</span></a>
+        </nav>
+
+        <section class="hero" id="home">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="status-dot"></span> Your next chapter starts here</div>
+            <h1>Find an Internship<br /><span>That Moves You Forward</span></h1>
+            <p>Discover opportunities that match your skills, interests, and goals.</p>
+            <a class="explore-button" href="#world">Browse internships <span aria-hidden="true">↗</span></a>
+          </div>
+
+          <div class="universe" id="world" aria-label="An illustration of a glowing opportunity network surrounded by internship fields">
+            <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+            <div class="planet-halo"></div>
+            <div class="planet"><div class="planet-core"></div><canvas id="stars" aria-hidden="true"></canvas></div>
+            <svg class="orbits" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
+              <ellipse class="orbit orbit-back" cx="500" cy="325" rx="440" ry="100" transform="rotate(-13 500 325)" />
+              <ellipse class="orbit orbit-mid" cx="500" cy="325" rx="380" ry="83" transform="rotate(-28 500 325)" />
+              <ellipse class="orbit orbit-front" cx="500" cy="325" rx="430" ry="116" transform="rotate(35 500 325)" />
+              <path class="orbit orbit-sweep" d="M70 475 C260 500 382 236 552 254 S760 341 956 194" />
+            </svg>
+            <div class="orbit-label label-memory"><span>◉</span> Design</div>
+            <div class="orbit-label label-autonomy"><span>◈</span> Technology</div>
+            <div class="orbit-label label-abilities"><span>✣</span> Marketing</div>
+            <div class="orbit-label label-identity"><span>✥</span> Remote</div>
+            <span class="spark spark-a"></span><span class="spark spark-b"></span><span class="spark spark-c"></span>
+          </div>
+        </section>
+        <section class="join" id="join"><span class="join-line"></span><p>Find the experience that gets you started.</p><a href="mailto:hello@internshipfinder.com">Get started <span aria-hidden="true">↗</span></a></section>
+        <footer><span>© 2026 Internship Finder</span><span>Make your next move <i></i></span></footer>
+      </div>
+    </main>
+    <script src="script.js"></script>
+  </body>
+</html>
